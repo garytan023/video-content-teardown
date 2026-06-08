@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# OS
+.DS_Store
+Thumbs.db
+*.tmp
+*~
+.~lock.*#
+
+# 运行产物（抽帧/网页内嵌图/生成的交付物）
+mix_frames/
+mix_web/
+frames_grid/
+frames_web/
+out/
+*.skill.tmp
