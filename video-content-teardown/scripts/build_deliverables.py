@@ -162,97 +162,469 @@ table.shots{width:100%;border-collapse:collapse;font-size:13px}table.shots td{bo
 footer{text-align:center;color:var(--mut);font-size:12px;margin-top:40px}
 @media(max-width:820px){.vcard{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.twocol,.catcrea{grid-template-columns:1fr}.cgrid{grid-template-columns:repeat(2,1fr)}.libcat{grid-template-columns:1fr}}'''
 
-# ================= Excel =================
+# ================= Excel (优化版) =================
 def build_excel(path):
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
     from openpyxl.utils import get_column_letter
-    FONT="Arial"; thin=Side(style="thin",color="D0D0D0"); BD=Border(left=thin,right=thin,top=thin,bottom=thin)
-    HF=PatternFill("solid",fgColor="C00000"); HFON=Font(name=FONT,bold=True,color="FFFFFF",size=10)
-    WRAP=Alignment(wrap_text=True,vertical="top"); WC=Alignment(wrap_text=True,vertical="center",horizontal="center")
-    def hd(ws,row,n):
-        for c in range(1,n+1):
-            x=ws.cell(row,c); x.fill=HF; x.font=HFON; x.alignment=WC; x.border=BD
+    FONT="Arial"
+    thin=Side(style="thin",color="D0D0D0")
+    BD=Border(left=thin,right=thin,top=thin,bottom=thin)
+    RED="C8102E"; DARK="#1A1A1A"
+    HF=PatternFill("solid",fgColor=RED)
+    HFON=Font(name=FONT,bold=True,color="FFFFFF",size=10)
+    WRAP=Alignment(wrap_text=True,vertical="top")
+    WC=Alignment(wrap_text=True,vertical="center",horizontal="center")
     def hx(c): return c.lstrip("#")
-    wb=Workbook(); ws=wb.active; ws.title="分析概览"
-    ws.column_dimensions['A'].width=16
-    for col in "BCDEF": ws.column_dimensions[col].width=24
-    ws["A1"]=TITLE; ws["A1"].font=Font(name=FONT,bold=True,size=15,color="C00000"); ws.merge_cells("A1:F1")
-    ws["A2"]=METHOD; ws["A2"].font=Font(name=FONT,italic=True,size=9,color="666666"); ws["A2"].alignment=WRAP; ws.merge_cells("A2:F2"); ws.row_dimensions[2].height=40
-    r=4
+
+    def unmerge_all(ws):
+        for merged in list(ws.merged_cells.ranges):
+            ws.unmerge_cells(str(merged))
+
+    def sc(ws, r, c, v, font=None, fill=None, align=None, bdr=None):
+        cell = ws.cell(row=r, column=c)
+        cell.value = v
+        if font: cell.font = font
+        if fill: cell.fill = fill
+        if align: cell.alignment = align
+        if bdr: cell.border = bdr
+        return cell
+
+    def hd(ws, row, n, fill=None, font=None):
+        f = fill or HF; fn = font or HFON
+        for c in range(1, n + 1):
+            sc(ws, row, c, None, font=fn, fill=f, align=WC, bdr=BD)
+
+    def set_cols(ws, widths):
+        for i, w in enumerate(widths, 1):
+            ws.column_dimensions[get_column_letter(i)].width = w
+
+    # Per-template color scheme
+    TPL_STYLE = {
+        "T1": {"fill": "FFEBEE", "font": "C62828", "name": "利益前置·促销导购型"},
+        "T2": {"fill": "F3E5F5", "font": "6A1B9A", "name": "工艺美学·旗舰种草型"},
+        "T3": {"fill": "FCE4EC", "font": "AD1457", "name": "情感场景·生活共鸣型"},
+        "T4": {"fill": "E3F2FD", "font": "1565C0", "name": "图文海报·极简大促型"},
+    }
+
+    wb = Workbook()
+
+    # ==================== Sheet 1: 分析概览 ====================
+    ws = wb.active
+    ws.title = "分析概览"
+    ws.sheet_properties.tabColor = RED
+    unmerge_all(ws)
+    set_cols(ws, [24, 28, 28, 24, 18, 18, 24])
+
+    # Title block
+    sc(ws, 1, 1, TITLE, Font(name=FONT, bold=True, size=16, color=RED), align=Alignment(vertical="center"))
+    ws.merge_cells("A1:G1"); ws.row_dimensions[1].height = 34
+    sc(ws, 2, 1, SUBTITLE or METHOD, Font(name=FONT, italic=True, size=9, color="888888"), align=WRAP)
+    ws.merge_cells("A2:G2"); ws.row_dimensions[2].height = 36
+
+    # Stat cards (row 4-5)
+    r = 4
+    stats = [("分析视频", len(VIDEOS)), ("模版套路", len(TEMPLATES)), ("产品线", len(PLINES)), ("共性发现", len(COMMON))]
+    ncols = 7
+    span = ncols // len(stats)  # roughly 1-2 cols per stat
+    for i, (label, val) in enumerate(stats):
+        c0 = 1 + i * 2
+        c1 = min(c0 + 1, ncols)
+        fill_label = PatternFill("solid", fgColor="F5F5F5")
+        sc(ws, r, c0, label, Font(name=FONT, size=9, color="888888"), fill=fill_label, align=WC, bdr=BD)
+        sc(ws, r + 1, c0, val, Font(name=FONT, bold=True, size=24, color=RED), align=WC, bdr=BD)
+        if c1 > c0:
+            ws.merge_cells(start_row=r, start_column=c0, end_row=r, end_column=c1)
+            ws.merge_cells(start_row=r + 1, start_column=c0, end_row=r + 1, end_column=c1)
+        sc(ws, r, c1, None, fill=fill_label, bdr=BD)
+        sc(ws, r + 1, c1, None, bdr=BD)
+    ws.row_dimensions[r].height = 22; ws.row_dimensions[r + 1].height = 36
+
+    r = 7
+    # 共性规律
     if COMMON:
-        ws.cell(r,1,"共性规律/关键发现").font=Font(name=FONT,bold=True,size=12,color="C00000"); r+=1
-        for i,f in enumerate(COMMON,1):
-            ws.cell(r,1,f"#{i}").font=Font(name=FONT,bold=True,size=10); ws.cell(r,1).fill=PatternFill("solid",fgColor="FFF3E0")
-            c=ws.cell(r,2,f); c.font=Font(name=FONT,size=10); c.alignment=WRAP; ws.merge_cells(start_row=r,start_column=2,end_row=r,end_column=6)
-            for cc in range(1,7): ws.cell(r,cc).border=BD
-            r+=1
-        r+=1
-    ws.cell(r,1,"内容公式符号图例").font=Font(name=FONT,bold=True,size=12,color="C00000"); r+=1
-    for k,v in ELEM.items():
-        x=ws.cell(r,1,v[2]); x.fill=PatternFill("solid",fgColor=hx(v[1])); x.font=Font(name=FONT,bold=True,color=hx(v[0]),size=10); x.border=BD; x.alignment=WC; r+=1
-    # 逐条
-    ws2=wb.create_sheet("逐条拆解")
-    heads=["序号","视频/产品","产品线","时长","分辨率","套路","视频特点","镜头/字幕序列","内容公式","核心卖点","价格利益","CTA","变体/备注"]
-    w=[5,18,14,7,11,16,30,42,38,20,20,16,18]
-    for i,(h,ww) in enumerate(zip(heads,w),1): ws2.cell(1,i,h); ws2.column_dimensions[get_column_letter(i)].width=ww
-    hd(ws2,1,len(heads)); ws2.freeze_panes="A2"; r=2
+        sc(ws, r, 1, "共性规律 / 关键发现", Font(name=FONT, bold=True, size=13, color=RED),
+           fill=PatternFill("solid", fgColor="FFF5F5"), align=Alignment(vertical="center"))
+        ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=ncols)
+        for c in range(1, ncols + 1):
+            sc(ws, r, c, None, bdr=BD, fill=PatternFill("solid", fgColor="FFF5F5"))
+        ws.row_dimensions[r].height = 26; r += 1
+        for i, finding in enumerate(COMMON, 1):
+            sc(ws, r, 1, f"#{i}", Font(name=FONT, bold=True, size=10, color=RED),
+               fill=PatternFill("solid", fgColor="FFF3E0"), align=WC, bdr=BD)
+            sc(ws, r, 2, finding, Font(name=FONT, size=10), align=WRAP, bdr=BD)
+            ws.merge_cells(start_row=r, start_column=2, end_row=r, end_column=ncols)
+            for c in range(1, ncols + 1):
+                sc(ws, r, c, None, bdr=BD)
+            ws.row_dimensions[r].height = max(28, 14 * (len(finding) // 60 + 1)); r += 1
+        r += 1
+
+    # 跑量公式摘要
+    if RF:
+        sc(ws, r, 1, "跑量内容公式", Font(name=FONT, bold=True, size=13, color=RED),
+           fill=PatternFill("solid", fgColor="FFF5F5"), align=Alignment(vertical="center"))
+        ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=ncols)
+        for c in range(1, ncols + 1):
+            sc(ws, r, c, None, bdr=BD, fill=PatternFill("solid", fgColor="FFF5F5"))
+        ws.row_dimensions[r].height = 26; r += 1
+        sc(ws, r, 1, "通用公式", Font(name=FONT, bold=True, size=10), align=WRAP, bdr=BD)
+        sc(ws, r, 2, RF.get("core", ""), Font(name=FONT, size=10), align=WRAP, bdr=BD)
+        ws.merge_cells(start_row=r, start_column=2, end_row=r, end_column=ncols)
+        ws.row_dimensions[r].height = 32; r += 1
+        if RF.get("sec15"):
+            sc(ws, r, 1, "15s b-roll 框架", Font(name=FONT, bold=True, size=10), align=WRAP, bdr=BD)
+            sec15_text = "  →  ".join(f'{a} {b}:{c}' for a, b, c, d in RF["sec15"])
+            sc(ws, r, 2, sec15_text, Font(name=FONT, size=10), align=WRAP, bdr=BD)
+            ws.merge_cells(start_row=r, start_column=2, end_row=r, end_column=ncols)
+            ws.row_dimensions[r].height = 32; r += 1
+        if RF.get("sec6"):
+            sc(ws, r, 1, "6s 海报框架", Font(name=FONT, bold=True, size=10), align=WRAP, bdr=BD)
+            sec6_text = "  →  ".join(f'{a}:{c}' for a, b, c in RF["sec6"])
+            sc(ws, r, 2, sec6_text, Font(name=FONT, size=10), align=WRAP, bdr=BD)
+            ws.merge_cells(start_row=r, start_column=2, end_row=r, end_column=ncols)
+            ws.row_dimensions[r].height = 32; r += 1
+        r += 1
+
+    # 内容公式图例
+    sc(ws, r, 1, "内容公式符号图例", Font(name=FONT, bold=True, size=13, color=RED),
+       fill=PatternFill("solid", fgColor="FFF5F5"), align=Alignment(vertical="center"))
+    ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=ncols)
+    for c in range(1, ncols + 1):
+        sc(ws, r, c, None, bdr=BD, fill=PatternFill("solid", fgColor="FFF5F5"))
+    ws.row_dimensions[r].height = 26; r += 1
+    for k, v in ELEM.items():
+        sc(ws, r, 1, v[2], Font(name=FONT, bold=True, color=hx(v[0]), size=10),
+           fill=PatternFill("solid", fgColor=hx(v[1])), align=WC, bdr=BD)
+        sc(ws, r, 2, k, Font(name=FONT, size=9, color="999999"), align=Alignment(vertical="center"), bdr=BD)
+        ws.merge_cells(start_row=r, start_column=2, end_row=r, end_column=ncols)
+        ws.row_dimensions[r].height = 22; r += 1
+
+    # ==================== Sheet 2: 逐条拆解 ====================
+    ws2 = wb.create_sheet("逐条拆解")
+    ws2.sheet_properties.tabColor = RED
+    unmerge_all(ws2)
+    heads2 = ["序号", "视频/产品", "产品线", "时长", "分辨率", "套路",
+              "视频特点", "背景/风格", "镜头/字幕序列", "内容公式",
+              "核心卖点", "价格利益", "CTA", "变体/备注"]
+    w2 = [5, 16, 14, 7, 11, 18, 26, 18, 38, 36, 18, 18, 14, 18]
+    set_cols(ws2, w2)
+    ncols2 = len(heads2)
+    for i, h in enumerate(heads2, 1):
+        sc(ws2, 1, i, h.replace("/", "\n"))
+    hd(ws2, 1, ncols2)
+    ws2.freeze_panes = "A2"
+    ws2.auto_filter.ref = f"A1:{get_column_letter(ncols2)}{1}"
+
+    r = 2
     for v in VIDEOS:
-        tpl=f'{v["tpl"]} {TPL.get(v["tpl"],"")}' if v.get("tpl") else v.get("cat","")
-        shots="  |  ".join(f'〔{a}{("·"+b) if b else ""}〕{c}' for a,b,c in map(norm_shot,v.get("shots",[]))) if v.get("shots") else ""
-        vals=[v["no"],v.get("name",""),v.get("line",""),v.get("dur",""),v.get("res",""),tpl,v.get("feat",""),shots,ftext(v.get("formula",[])),v.get("points",""),v.get("price",""),v.get("cta",""),v.get("sibling","")]
-        for c,val in enumerate(vals,1):
-            x=ws2.cell(r,c,val); x.border=BD; x.alignment=WRAP; x.font=Font(name=FONT,size=10)
-        ws2.cell(r,1).alignment=WC; ws2.row_dimensions[r].height=96; r+=1
-    # 创意拆解
+        tid = v.get("tpl", "")
+        tpl_name = TPL.get(tid, "") if tid else v.get("cat", "")
+        tpl_display = f"{tid} {tpl_name}" if tid else tpl_name
+        shots = ""
+        if v.get("shots"):
+            shots = "  |  ".join(
+                f'〔{a}{"·" + b if b else ""}〕{c}'
+                for a, b, c in map(norm_shot, v["shots"])
+            )
+        vals = [
+            v["no"], v.get("name", ""), v.get("line", ""), v.get("dur", ""),
+            v.get("res", ""), tpl_display, v.get("feat", ""), v.get("bg", ""),
+            shots, ftext(v.get("formula", [])),
+            v.get("points", ""), v.get("price", ""), v.get("cta", ""),
+            v.get("sibling", "")
+        ]
+        ts = TPL_STYLE.get(tid, {})
+        tpl_fill = PatternFill("solid", fgColor=ts.get("fill", "FFFFFF")) if ts else None
+        for c, val in enumerate(vals, 1):
+            cell_font = Font(name=FONT, size=10, bold=(c == 6 and bool(tid)),
+                             color=ts.get("font", "000000") if c == 6 and ts else "000000")
+            sc(ws2, r, c, val, font=cell_font, align=WRAP, bdr=BD,
+               fill=tpl_fill if c == 6 and tpl_fill else None)
+        sc(ws2, r, 1, v["no"], font=Font(name=FONT, size=10), align=WC, bdr=BD)
+        ws2.row_dimensions[r].height = 100
+        r += 1
+
+    # ==================== Sheet 3: 创意元素拆解 ====================
     if any(v.get("creative") for v in VIDEOS):
-        ws3=wb.create_sheet("创意元素拆解")
-        ws3.cell(1,1,"序号"); ws3.cell(1,2,"视频"); ws3.cell(1,3,"在什么场景拍"); ws3.cell(1,4,"用什么形式呈现"); ws3.cell(1,5,"宣传什么卖点"); ws3.merge_cells("E1:J1")
-        for i,s in enumerate(CRE6): ws3.cell(2,5+i,s)
-        for c in (1,2,3,4): ws3.merge_cells(start_row=1,start_column=c,end_row=2,end_column=c)
-        ww=[5,18,26,22,16,16,18,18,18,22]
-        for i,x in enumerate(ww,1): ws3.column_dimensions[get_column_letter(i)].width=x
-        hd(ws3,1,10); hd(ws3,2,10); ws3.freeze_panes="A3"; r=3
+        ws3 = wb.create_sheet("创意元素拆解")
+        ws3.sheet_properties.tabColor = "FF6F00"
+        unmerge_all(ws3)
+        sc(ws3, 1, 1, "序号"); sc(ws3, 1, 2, "视频")
+        sc(ws3, 1, 3, "在什么场景拍"); sc(ws3, 1, 4, "用什么形式呈现")
+        sc(ws3, 1, 5, "宣传什么卖点（6维）")
+        ws3.merge_cells("E1:J1")
+        for i, s in enumerate(CRE6):
+            sc(ws3, 2, 5 + i, s)
+        for c in (1, 2, 3, 4):
+            ws3.merge_cells(start_row=1, start_column=c, end_row=2, end_column=c)
+        w3 = [5, 16, 26, 22, 16, 16, 16, 18, 18, 22]
+        set_cols(ws3, w3)
+        hd(ws3, 1, 10); hd(ws3, 2, 10)
+        ws3.freeze_panes = "A3"
+        r = 3
         for v in VIDEOS:
-            cr=v.get("creative",{});
-            vals=[v["no"],v.get("name",""),cr.get("在什么场景拍",""),cr.get("用什么形式呈现","")]+[cr.get(k,"") for k in CRE6]
-            for c,val in enumerate(vals,1):
-                x=ws3.cell(r,c,val); x.border=BD; x.alignment=WRAP; x.font=Font(name=FONT,size=10)
-                if str(val) in ("暂未识别","无","") and c>=5: x.font=Font(name=FONT,size=9,color="999999")
-            ws3.cell(r,1).alignment=WC; ws3.row_dimensions[r].height=72; r+=1
-    # 模版套路
+            cr = v.get("creative", {})
+            vals = [v["no"], v.get("name", ""), cr.get("在什么场景拍", ""),
+                    cr.get("用什么形式呈现", "")] + [cr.get(k, "") for k in CRE6]
+            for c, val in enumerate(vals, 1):
+                is_dim = str(val) in ("暂未识别", "无", "") and c >= 5
+                fn = Font(name=FONT, size=9 if is_dim else 10, color="999999" if is_dim else "000000")
+                sc(ws3, r, c, val, font=fn, align=WRAP, bdr=BD)
+            sc(ws3, r, 1, v["no"], font=Font(name=FONT, size=10), align=WC, bdr=BD)
+            ws3.row_dimensions[r].height = 72
+            r += 1
+
+    # ==================== Sheet 4: 四大模版套路 (color-coded) ====================
     if TEMPLATES:
-        ws4=wb.create_sheet("模版套路")
-        heads4=["套路","名称","数量/代表","适用场景","核心特征","内容公式","秒级分镜","批量替换"]; w4=[6,18,24,26,40,40,46,40]
-        for i,(h,ww) in enumerate(zip(heads4,w4),1): ws4.cell(1,i,h); ws4.column_dimensions[get_column_letter(i)].width=ww
-        hd(ws4,1,len(heads4)); ws4.freeze_panes="A2"; r=2
+        ws4 = wb.create_sheet("四大模版套路")
+        ws4.sheet_properties.tabColor = "8E44AD"
+        unmerge_all(ws4)
+        heads4 = ["套路", "名称", "代表视频", "适用场景", "核心特征",
+                  "内容公式", "秒级分镜框架", "批量替换产出"]
+        w4 = [8, 22, 20, 28, 38, 40, 46, 38]
+        set_cols(ws4, w4)
+        ncols4 = len(heads4)
+        for i, h in enumerate(heads4, 1):
+            sc(ws4, 1, i, h)
+        hd(ws4, 1, ncols4)
+        ws4.freeze_panes = "A2"
+
+        r = 2
         for t in TEMPLATES:
-            sec="\n".join(f"{a}：{b}" for a,b in t.get("sec",[]))
-            vals=[t["id"],t["name"],f'{t.get("count","")}\n{t.get("videos","")}',t.get("when",""),t.get("feature",""),ftext(t.get("formula",[])),sec,t.get("swap","")]
-            for c,val in enumerate(vals,1):
-                x=ws4.cell(r,c,val); x.border=BD; x.alignment=WRAP; x.font=Font(name=FONT,size=10)
-            ws4.row_dimensions[r].height=170; r+=1
-    # 产品线
+            tid = t["id"]
+            ts = TPL_STYLE.get(tid, {})
+            row_fill = PatternFill("solid", fgColor=ts.get("fill", "FFFFFF"))
+            row_font_color = ts.get("font", "000000")
+            row_font = Font(name=FONT, size=10, color=row_font_color)
+            row_font_bold = Font(name=FONT, size=10, color=row_font_color, bold=True)
+
+            sec = "\n".join(f"{a}：{b}" for a, b in t.get("sec", []))
+            vals = [
+                tid, t["name"],
+                f'{t.get("count", "")}\n{t.get("videos", "")}',
+                t.get("when", ""), t.get("feature", ""),
+                ftext(t.get("formula", [])), sec, t.get("swap", "")
+            ]
+            for c, val in enumerate(vals, 1):
+                fn = row_font_bold if c <= 2 else row_font
+                sc(ws4, r, c, val, font=fn, align=WRAP, bdr=BD, fill=row_fill)
+            ws4.row_dimensions[r].height = 170
+            r += 1
+
+    # ==================== Sheet 5: 双维度-产品线 ====================
     if PLINES:
-        ws5=wb.create_sheet("产品线打法")
-        heads5=["产品线","包含视频","定位","核心卖点","价格利益","常用模版","打法要点"]; w5=[18,28,16,32,28,22,40]
-        for i,(h,ww) in enumerate(zip(heads5,w5),1): ws5.cell(1,i,h); ws5.column_dimensions[get_column_letter(i)].width=ww
-        hd(ws5,1,len(heads5)); ws5.freeze_panes="A2"; r=2
+        ws5 = wb.create_sheet("双维度-产品线")
+        ws5.sheet_properties.tabColor = "1565C0"
+        unmerge_all(ws5)
+        heads5 = ["产品线", "包含视频", "定位", "核心卖点", "价格利益",
+                  "常用模版", "打法要点", "数据洞察"]
+        w5 = [16, 24, 14, 30, 26, 20, 38, 30]
+        set_cols(ws5, w5)
+        ncols5 = len(heads5)
+        for i, h in enumerate(heads5, 1):
+            sc(ws5, 1, i, h)
+        hd(ws5, 1, ncols5)
+        ws5.freeze_panes = "A2"
+
+        r = 2
         for p in PLINES:
-            for c,val in enumerate([p.get("line"),p.get("videos"),p.get("model"),p.get("points"),p.get("price"),p.get("tpl"),p.get("note")],1):
-                x=ws5.cell(r,c,val); x.border=BD; x.alignment=WRAP; x.font=Font(name=FONT,size=10)
-            ws5.row_dimensions[r].height=86; r+=1
-    # 要素库
+            vals = [
+                p.get("line"), p.get("videos"), p.get("model"),
+                p.get("points"), p.get("price"), p.get("tpl"),
+                p.get("note"), p.get("insight", "")
+            ]
+            for c, val in enumerate(vals, 1):
+                sc(ws5, r, c, val, font=Font(name=FONT, size=10),
+                   align=WRAP, bdr=BD)
+            ws5.row_dimensions[r].height = 90
+            r += 1
+
+    # ==================== Sheet 6: 可替换要素库 ====================
     if LIBS:
-        ws6=wb.create_sheet("可替换要素库"); ws6.column_dimensions['A'].width=22
-        for col in "BCDEFGH": ws6.column_dimensions[col].width=26
-        r=1
-        for cat,items in LIBS.items():
-            x=ws6.cell(r,1,cat); x.fill=HF; x.font=HFON; x.alignment=WC; x.border=BD
-            for j,it in enumerate(items):
-                if j>0 and j%7==0: r+=1
-                cc=ws6.cell(r,2+(j%7),it); cc.font=Font(name=FONT,size=10); cc.alignment=WRAP; cc.border=BD
-            r+=1
+        ws6 = wb.create_sheet("可替换要素库")
+        ws6.sheet_properties.tabColor = "2E7D32"
+        unmerge_all(ws6)
+        ws6.column_dimensions['A'].width = 20
+        for col in "BCDEFGHI":
+            ws6.column_dimensions[col].width = 24
+
+        r = 1
+        for cat, items in LIBS.items():
+            sc(ws6, r, 1, cat, font=HFON, fill=HF, align=WC, bdr=BD)
+            ws6.merge_cells(start_row=r, start_column=1, end_row=r + (len(items) - 1) // 8, end_column=1)
+            for j, it in enumerate(items):
+                rr = r + j // 8
+                cc = 2 + (j % 8)
+                sc(ws6, rr, cc, f"[{it}]", Font(name=FONT, size=10),
+                   align=WRAP, bdr=BD,
+                   fill=PatternFill("solid", fgColor="FAFAFA"))
+            r += max(1, (len(items) + 7) // 8)
+
+    # ==================== Sheet 7: 跑量公式速查卡 (NEW) ====================
+    if RF:
+        ws7 = wb.create_sheet("跑量公式速查卡")
+        ws7.sheet_properties.tabColor = "E65100"
+        unmerge_all(ws7)
+        set_cols(ws7, [18, 50, 50, 18])
+
+        r = 1
+        sc(ws7, r, 1, "跑量公式速查卡", Font(name=FONT, bold=True, size=16, color=RED),
+           align=Alignment(vertical="center"))
+        ws7.merge_cells("A1:D1"); ws7.row_dimensions[1].height = 34
+
+        r = 3
+        # Core formula
+        sc(ws7, r, 1, "通用公式", Font(name=FONT, bold=True, size=12, color=RED),
+           fill=PatternFill("solid", fgColor="FFF5F5"), align=WC, bdr=BD)
+        sc(ws7, r, 2, RF.get("core", ""), Font(name=FONT, size=11), align=WRAP, bdr=BD)
+        ws7.merge_cells(start_row=r, start_column=2, end_row=r, end_column=4)
+        ws7.row_dimensions[r].height = 40; r += 1
+
+        # Formula chips
+        sc(ws7, r, 1, "元素拆解", Font(name=FONT, bold=True, size=10, color="666666"),
+           fill=PatternFill("solid", fgColor="F5F5F5"), align=WC, bdr=BD)
+        chip_text = "  →  ".join(f"[{t}] {x}" for t, x in RF.get("chips", []))
+        sc(ws7, r, 2, chip_text, Font(name=FONT, size=10), align=WRAP, bdr=BD)
+        ws7.merge_cells(start_row=r, start_column=2, end_row=r, end_column=4)
+        ws7.row_dimensions[r].height = 28; r += 2
+
+        # 15s framework
+        if RF.get("sec15"):
+            sc(ws7, r, 1, "15s b-roll 秒级框架", Font(name=FONT, bold=True, size=13, color=RED),
+               fill=PatternFill("solid", fgColor="FFF5F5"), align=Alignment(vertical="center"))
+            ws7.merge_cells(start_row=r, start_column=1, end_row=r, end_column=4)
+            for c in range(1, 5):
+                sc(ws7, r, c, None, bdr=BD, fill=PatternFill("solid", fgColor="FFF5F5"))
+            ws7.row_dimensions[r].height = 26; r += 1
+
+            sec15_heads = ["时间", "环节", "画面/字幕", "节奏"]
+            for i, h in enumerate(sec15_heads, 1):
+                sc(ws7, r, i, h)
+            hd(ws7, r, 4, fill=PatternFill("solid", fgColor="E65100"),
+               font=Font(name=FONT, bold=True, color="FFFFFF", size=10))
+            r += 1
+            for row_data in RF["sec15"]:
+                for c, val in enumerate(row_data, 1):
+                    fn = Font(name=FONT, size=10, bold=(c == 1), color=RED if c == 1 else "000000")
+                    fl = PatternFill("solid", fgColor="FFF8E1") if c == 1 else None
+                    sc(ws7, r, c, val, font=fn, align=WRAP, bdr=BD, fill=fl)
+                ws7.row_dimensions[r].height = 30
+                r += 1
+            r += 1
+
+        # 6s framework
+        if RF.get("sec6"):
+            sc(ws7, r, 1, "6s 图文海报框架", Font(name=FONT, bold=True, size=13, color=RED),
+               fill=PatternFill("solid", fgColor="FFF5F5"), align=Alignment(vertical="center"))
+            ws7.merge_cells(start_row=r, start_column=1, end_row=r, end_column=4)
+            for c in range(1, 5):
+                sc(ws7, r, c, None, bdr=BD, fill=PatternFill("solid", fgColor="FFF5F5"))
+            ws7.row_dimensions[r].height = 26; r += 1
+
+            sec6_heads = ["位置", "环节", "内容", ""]
+            for i, h in enumerate(sec6_heads, 1):
+                if h:
+                    sc(ws7, r, i, h)
+            ws7.merge_cells(start_row=r, start_column=3, end_row=r, end_column=4)
+            hd(ws7, r, 3, fill=PatternFill("solid", fgColor="1565C0"),
+               font=Font(name=FONT, bold=True, color="FFFFFF", size=10))
+            sc(ws7, r, 4, None, bdr=BD, fill=PatternFill("solid", fgColor="1565C0"))
+            r += 1
+            for row_data in RF["sec6"]:
+                for c, val in enumerate(row_data, 1):
+                    fn = Font(name=FONT, size=10, bold=(c == 1))
+                    fl = PatternFill("solid", fgColor="E3F2FD") if c == 1 else None
+                    sc(ws7, r, c, val, font=fn, align=WRAP, bdr=BD, fill=fl)
+                if len(row_data) == 3:
+                    ws7.merge_cells(start_row=r, start_column=3, end_row=r, end_column=4)
+                    sc(ws7, r, 4, None, bdr=BD)
+                ws7.row_dimensions[r].height = 30
+                r += 1
+
+    # ==================== Sheet 8: 双产线秒级框架 (NEW) ====================
+    if RF and RF.get("sec15"):
+        ws8 = wb.create_sheet("双产线秒级框架")
+        ws8.sheet_properties.tabColor = "6A1B9A"
+        unmerge_all(ws8)
+        set_cols(ws8, [12, 14, 38, 38, 16])
+
+        r = 1
+        sc(ws8, r, 1, "双产线秒级框架对照", Font(name=FONT, bold=True, size=16, color="6A1B9A"),
+           align=Alignment(vertical="center"))
+        ws8.merge_cells("A1:E1"); ws8.row_dimensions[1].height = 34
+        sc(ws8, 2, 1, "15s b-roll vs 6s 海报 双产线并行框架，适配不同投放场景",
+           Font(name=FONT, italic=True, size=9, color="888888"), align=WRAP)
+        ws8.merge_cells("A2:E2"); ws8.row_dimensions[2].height = 28
+
+        r = 4
+        sc(ws8, r, 1, "15s b-roll 剪辑线", Font(name=FONT, bold=True, size=13, color="E65100"),
+           fill=PatternFill("solid", fgColor="FFF3E0"), align=Alignment(vertical="center"))
+        ws8.merge_cells(start_row=r, start_column=1, end_row=r, end_column=5)
+        for c in range(1, 6):
+            sc(ws8, r, c, None, bdr=BD, fill=PatternFill("solid", fgColor="FFF3E0"))
+        ws8.row_dimensions[r].height = 26; r += 1
+
+        broll_heads = ["时间", "环节", "画面描述", "字幕文案", "节奏/转场"]
+        for i, h in enumerate(broll_heads, 1):
+            sc(ws8, r, i, h)
+        hd(ws8, r, 5, fill=PatternFill("solid", fgColor="E65100"),
+           font=Font(name=FONT, bold=True, color="FFFFFF", size=10))
+        r += 1
+        for row_data in RF["sec15"]:
+            for c, val in enumerate(row_data, 1):
+                fn = Font(name=FONT, size=10, bold=(c <= 2))
+                fl = PatternFill("solid", fgColor="FFF8E1") if c == 1 else (
+                    PatternFill("solid", fgColor="FFF3E0") if c == 2 else None)
+                sc(ws8, r, c, val, font=fn, align=WRAP, bdr=BD, fill=fl)
+            ws8.row_dimensions[r].height = 34
+            r += 1
+        r += 1
+
+        if RF.get("sec6"):
+            sc(ws8, r, 1, "6s 海报图文线", Font(name=FONT, bold=True, size=13, color="1565C0"),
+               fill=PatternFill("solid", fgColor="E3F2FD"), align=Alignment(vertical="center"))
+            ws8.merge_cells(start_row=r, start_column=1, end_row=r, end_column=5)
+            for c in range(1, 6):
+                sc(ws8, r, c, None, bdr=BD, fill=PatternFill("solid", fgColor="E3F2FD"))
+            ws8.row_dimensions[r].height = 26; r += 1
+
+            poster_heads = ["位置", "环节", "画面描述", "字幕/价格", "节奏"]
+            for i, h in enumerate(poster_heads, 1):
+                sc(ws8, r, i, h)
+            hd(ws8, r, 5, fill=PatternFill("solid", fgColor="1565C0"),
+               font=Font(name=FONT, bold=True, color="FFFFFF", size=10))
+            r += 1
+            for row_data in RF["sec6"]:
+                for c, val in enumerate((list(row_data) + ["", ""])[:5], 1):
+                    fn = Font(name=FONT, size=10, bold=(c <= 2))
+                    fl = PatternFill("solid", fgColor="E3F2FD") if c == 1 else None
+                    sc(ws8, r, c, val, font=fn, align=WRAP, bdr=BD, fill=fl)
+                ws8.row_dimensions[r].height = 34
+                r += 1
+
+        # Production SOP footer
+        r += 1
+        sc(ws8, r, 1, "批量生产 SOP", Font(name=FONT, bold=True, size=13, color=RED),
+           fill=PatternFill("solid", fgColor="FFF5F5"), align=Alignment(vertical="center"))
+        ws8.merge_cells(start_row=r, start_column=1, end_row=r, end_column=5)
+        for c in range(1, 6):
+            sc(ws8, r, c, None, bdr=BD, fill=PatternFill("solid", fgColor="FFF5F5"))
+        ws8.row_dimensions[r].height = 26; r += 1
+
+        sop_steps = [
+            "1. 定目标×机型 → 锁套路与产品线",
+            "2. 定母版脚本（钩子→卖点→价格→CTA）",
+            "3. 按镜头库备 b-roll 模块",
+            "4. 母版字幕不变，换 b-roll/背景/配色 → 出 N 条变体",
+            "5. 海报型仅换图+价格即可全线一批",
+            "6. 按「机型-套路-序号」命名归档",
+        ]
+        for step in sop_steps:
+            sc(ws8, r, 1, step, Font(name=FONT, size=10), align=WRAP, bdr=BD)
+            ws8.merge_cells(start_row=r, start_column=1, end_row=r, end_column=5)
+            ws8.row_dimensions[r].height = 24
+            r += 1
+
     wb.save(path)
 
 # ================= DOCX (模版手册) =================
